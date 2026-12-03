@@ -3,10 +3,14 @@
 # lost when Render restarts the container. All settings come from environment variables.
 FROM python:3.11-slim
 
+# MLflow's background job runner starts several worker processes, each loading all of MLflow
+# (about 2 GB in total). We use none of its jobs (trace archiving, online scoring), and Render's
+# free plan has 512 MB, so it is off: the server then needs about 390 MB.
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     MLFLOW_DISABLE_AGENT_HINT=1 \
-    MLFLOW_BOTO_CLIENT_ADDRESSING_STYLE=path
+    MLFLOW_BOTO_CLIENT_ADDRESSING_STYLE=path \
+    MLFLOW_SERVER_ENABLE_JOB_EXECUTION=false
 
 WORKDIR /app
 COPY requirements.txt .
