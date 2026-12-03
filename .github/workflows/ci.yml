@@ -27,11 +27,30 @@ jobs:
       # Tests use stand-ins for every outside service, so no API keys are needed.
       - run: pytest
 
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      # The same build Vercel runs; it needs no API URL to compile.
+      - run: npm run build
+
   build:
-    # Only builds an image from code that passed lint and tests.
-    needs: [lint, test]
+    # Only builds images from code that passed every check.
+    needs: [lint, test, frontend]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - run: docker build -t anchor-rag:${{ github.sha }} .
-      - run: docker image ls anchor-rag
+      - run: docker build -t anchor-mlflow:${{ github.sha }} mlflow-server
+      - run: docker image ls
