@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import os
 import time
 from contextlib import asynccontextmanager
@@ -13,9 +14,11 @@ from fastapi.responses import JSONResponse
 from openai import OpenAIError
 from pinecone.exceptions import PineconeException
 
+from src import observability
 from src.catalog import Catalog, summary
 from src.config import load_config
 from src.live_judge import LiveJudge
+from src.observability import log_event, setup_logging
 from src.paper_lookup import PaperNotFound, lookup_arxiv, parse_arxiv_id, resolve
 from src.quality import quality_report
 from src.rag import RagEngine
@@ -103,6 +106,17 @@ def create_app(
         )
         app.state.live_judge = live_judge or LiveJudge.from_env()
         app.state.started_at = time.time()
+        if engine is None:
+            # The real service: JSON logs on stdout, and alerts if a webhook is set.
+            setup_logging()
+            observability.ALERTER = observability.Alerter.from_env()
+        log_event(
+            "service_started",
+            version=VERSION,
+            featured=sorted(rag.indexes),
+            alerts=observability.ALERTER.enabled,
+            judge_sample_rate=app.state.live_judge.sample_rate,
+        )
         yield
 
     app = FastAPI(
@@ -127,7 +141,17 @@ def create_app(
     async def track_requests(request: Request, call_next):
         start = time.perf_counter()
         response = await call_next(request)
-        app.state.stats.record(request.url.path, (time.perf_counter() - start) * 1000)
+        elapsed_ms = (time.perf_counter() - start) * 1000
+        app.state.stats.record(request.url.path, elapsed_ms)
+        # Health checks arrive every few seconds, so they are counted but not logged.
+        if request.url.path != "/health":
+            log_event(
+                "request",
+                method=request.method,
+                path=request.url.path,
+                status=response.status_code,
+                ms=round(elapsed_ms),
+            )
         return response
 
     def run(request: Request, method: str, body: QuestionRequest):
@@ -146,6 +170,10 @@ def create_app(
                 return {"anchor_id": body.anchor_id} | verifier.check(body.answer, passages)
             return getattr(rag, method)(body.anchor_id, body.question)
         except (OpenAIError, PineconeException, RuntimeError, ValueError) as error:
+            log_event(
+                "service_error", logging.ERROR, endpoint=method, anchor_id=body.anchor_id,
+                error=type(error).__name__,
+            )
             raise HTTPException(
                 status_code=503, detail=f"A required service failed: {type(error).__name__}"
             ) from error
@@ -154,6 +182,13 @@ def create_app(
     def predict(request: Request, body: QuestionRequest, background: BackgroundTasks) -> dict:
         """Answer a question and name the source papers."""
         response, passages = run(request, "answer", body)
+        log_event(
+            "answer",
+            anchor_id=body.anchor_id,
+            model=response["model"],
+            latency_ms=response["latency_ms"],
+            sources=len(response["sources"]),
+        )
         live_judge = request.app.state.live_judge
         if live_judge.should_judge():
             # Runs after the response is sent, so judging never slows the answer down.
@@ -257,6 +292,7 @@ def create_app(
         return request.app.state.stats.summary() | {
             "uptime_s": int(uptime_s),
             "live_judge": request.app.state.live_judge.summary(),
+            "alerts": observability.ALERTER.summary(),
             "builds": {
                 "today": builder.builds_today(),
                 "daily_cap": builder.daily_cap,

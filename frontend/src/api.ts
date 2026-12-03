@@ -96,6 +96,7 @@ export type Stats = {
     drift: boolean | null;
   };
   builds: { today: number; daily_cap: number; running: string | null };
+  alerts?: { enabled: boolean; sent: number; failed: number; last: { kind: string; title: string; at: string } | null };
 };
 
 export class ApiError extends Error {

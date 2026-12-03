@@ -176,6 +176,28 @@ Keys are secret environment variables in Render and Vercel, never in the reposit
 
 **Drift:** once at least 8 answers are judged, `drift` turns `true` if live faithfulness over the last 20 drops more than 0.10 below the offline held-back score (0.978). The app's Monitoring drawer shows the same numbers. Refusals ("the excerpts do not contain enough information", or no factual claims) are counted apart and left out, as in the offline evaluation; otherwise the judge would score "there is no information" as an unsupported claim and raise a false alarm.
 
+### Logging and alerts
+
+**Logs.** The API writes one JSON line per event to stdout, which Render keeps on the service's **Logs** page. Search for an event's name to find it:
+
+| Event | When | Main fields |
+|---|---|---|
+| `service_started` | On start | version, featured papers, whether alerts are on |
+| `request` | Every request except `/health` | method, path, status, ms |
+| `answer` | Every answer | paper, model that answered, latency, sources |
+| `fallback` | Gemini failed and answers switched to `gpt-4o-mini` | error, retry time |
+| `judged` / `judge_failed` | Each live judgement | faithfulness, relevancy, refusal, recent faithfulness |
+| `drift_started` / `drift_ended` | Drift turns on or off | recent faithfulness, baseline |
+| `build_started` / `build_done` / `build_failed` | Runtime builds | paper, papers, passages, quality, seconds, cost, or the failed step and error |
+| `service_error` | A required service failed and the user got a 503 | endpoint, error |
+| `alert` / `alert_failed` | An alert was raised | kind, whether it was delivered |
+
+**Alerts.** Two events also post a message to the team's Discord channel:
+- **Fallback:** answers switched to `gpt-4o-mini` because Gemini is rate-limited or down. At most once per 10-minute pause.
+- **Drift:** live faithfulness fell more than 0.10 below the offline score. Sent when drift starts, and again only if it clears and returns.
+
+Alerts go to the webhook in `ALERT_WEBHOOK_URL`; without it they are only logged. Each kind is sent at most once every 10 minutes (`ALERT_COOLDOWN_S`), and a failed post never affects the service. `/stats` shows whether alerts are on and how many were sent. We use a webhook, not email, because Render's free plan blocks outbound email ports (25, 465 and 587).
+
 ## Shared MLflow server
 
 Every member logs to one MLflow server with their own login (`Rockybhaie`, `Ateeb30`, `Notgafarr08`). Runs are stored in Supabase Postgres and artifacts in a Supabase Storage bucket.
@@ -324,7 +346,7 @@ GitHub Actions runs four jobs on every push and pull request:
 ## Project layout
 
 ```text
-src/            API, retrieval, generation, judge, runtime builds, registry, verify, quality, stress test, tracking
+src/            API, retrieval, generation, judge, runtime builds, registry, verify, quality, stress test, tracking, logging and alerts
 frontend/       React + three.js app
 mlflow-server/  Shared MLflow server image (Postgres runs, S3 artifacts, basic-auth logins)
 configs/        Anchors, served setup, staged evaluation, free setup

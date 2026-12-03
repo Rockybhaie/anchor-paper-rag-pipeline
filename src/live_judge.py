@@ -6,6 +6,7 @@ setup keeps checking it on real questions. Scores are kept in memory and shown b
 
 from __future__ import annotations
 
+import logging
 import os
 import random
 import threading
@@ -14,6 +15,7 @@ from collections import deque
 
 from src.generation import format_context, is_refusal
 from src.judge import Judge
+from src.observability import alert, log_event
 
 # The Stage 1 winner: the judge that best told real passages from unrelated ones.
 JUDGE_SETTINGS = {"provider": "openai", "model": "gpt-4o-mini", "prompt": "rubric"}
@@ -48,6 +50,7 @@ class LiveJudge:
         self.relevancy: list[float] = []
         self.cost = 0.0
         self.last: dict | None = None
+        self.drifting = False
 
     @classmethod
     def from_env(cls) -> LiveJudge:
@@ -78,12 +81,14 @@ class LiveJudge:
             with self.lock:
                 self.failed += 1
                 self.last = {"question": question, "error": type(error).__name__}
+            log_event("judge_failed", logging.WARNING, error=type(error).__name__)
             return
+        refused = result.faithfulness is None or is_refusal(answer)
         with self.lock:
             self.judged += 1
             self.cost += result.cost
             self.relevancy.append(result.relevancy)
-            if result.faithfulness is None or is_refusal(answer):
+            if refused:
                 # A refusal, counted the same way as in the offline evaluation: a refusal phrase,
                 # or no factual claims. Its "claim" that nothing is said would score as unsupported
                 # and drag faithfulness down, which is not the drift the flag is meant to catch.
@@ -95,6 +100,28 @@ class LiveJudge:
                 "faithfulness": result.faithfulness,
                 "relevancy": result.relevancy,
             }
+            state = self.drift()
+            started = bool(state["drift"]) and not self.drifting
+            ended = state["drift"] is False and self.drifting
+            self.drifting = bool(state["drift"])
+        log_event(
+            "judged",
+            faithfulness=result.faithfulness,
+            relevancy=result.relevancy,
+            refusal=refused,
+            recent_faithfulness=state["recent_faithfulness"],
+        )
+        if started:
+            # Alerts once when drift begins, and again only if it clears and comes back.
+            details = {
+                "recent_faithfulness": state["recent_faithfulness"],
+                "baseline": BASELINE_FAITHFULNESS,
+                "window": f"last {DRIFT_WINDOW} judged answers",
+            }
+            log_event("drift_started", logging.WARNING, **details)
+            alert("drift", "Live faithfulness has drifted below the offline baseline", **details)
+        elif ended:
+            log_event("drift_ended", recent_faithfulness=state["recent_faithfulness"])
 
     def drift(self) -> dict:
         """Compare the latest judged answers with the offline baseline. Call with the lock held."""
