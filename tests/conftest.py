@@ -22,6 +22,13 @@ PAPERS = {
 }
 
 
+@pytest.fixture(autouse=True)
+def no_shared_mlflow(monkeypatch):
+    """Tests never log to the team's shared MLflow server, even when .env names it."""
+    for name in ("MLFLOW_TRACKING_URI", "MLFLOW_TRACKING_USERNAME", "MLFLOW_TRACKING_PASSWORD"):
+        monkeypatch.delenv(name, raising=False)
+
+
 def fake_embed(texts, embedding=None):
     """Give related words similar vectors, with no model or network."""
     vocabulary = ["memory", "titans", "robot", "control", "test", "time"]

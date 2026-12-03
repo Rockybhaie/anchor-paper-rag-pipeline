@@ -26,8 +26,8 @@ from pathlib import Path
 import mlflow
 
 from src.config import RESULTS, ROOT
-from src.evaluate import TRACKING_URI, get_experiment, make_artifact_paths_relative
 from src.judge import VERDICT_SCORES
+from src.tracking import finish, get_experiment, use_tracking
 
 SETUP = "D-hybrid-free-generator"
 JUDGE = {"provider": "openai", "model": "gpt-4o-mini", "prompt": "rubric"}
@@ -163,7 +163,7 @@ def score(folder: Path = FOLDER) -> dict:
     confusion = Counter(f"human {a} / judge {b}" for a, b in zip(human, judge, strict=True))
     (folder / "confusion.json").write_text(json.dumps(dict(confusion), indent=2), "utf-8")
     os.chdir(ROOT)
-    mlflow.set_tracking_uri(TRACKING_URI)
+    use_tracking()
     with mlflow.start_run(experiment_id=get_experiment(EXPERIMENT), run_name="judge-vs-human"):
         mlflow.log_params(
             {f"judge.{key}": value for key, value in JUDGE.items()}
@@ -172,7 +172,7 @@ def score(folder: Path = FOLDER) -> dict:
         mlflow.log_metrics(metrics)
         for name in ("to_label.csv", "judge_verdicts.json", "confusion.json"):
             mlflow.log_artifact(str(folder / name))
-    make_artifact_paths_relative(ROOT / "mlflow.db")
+    finish(ROOT)
     return metrics
 
 

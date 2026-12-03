@@ -1,5 +1,6 @@
 # Secrets
 .env
+mlflow_logins.txt
 
 # Python
 .venv/
@@ -17,3 +18,7 @@ data/processed/
 
 # Local model cache
 .cache/
+
+# Papers built at runtime live in the Pinecone registry; these are local copies of their lists.
+data/anchors/arxiv-*/
+data/index_manifests/arxiv-*
