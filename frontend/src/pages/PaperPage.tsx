@@ -41,15 +41,22 @@ function jobNodes(job: Job): GraphNode[] {
   });
 }
 
+/**
+ * Starter questions. These phrasings were checked to get a real answer on every served paper;
+ * naming the paper ("How have later papers extended Titans?") pulls the anchor's own passages
+ * and the answer says the excerpts are silent. A built paper adds its best quality-check question.
+ */
 function suggestions(record: PaperRecord | null): string[] {
   if (!record) return [];
-  const name = record.anchor.title.split(":")[0];
-  const generated = (record.quality?.items ?? []).map((i) => i.question).slice(0, 2);
+  const checked = (record.quality?.items ?? [])
+    .filter((item) => (item.faithfulness ?? 0) >= 0.8)
+    .sort((a, b) => (b.faithfulness ?? 0) - (a.faithfulness ?? 0))
+    .map((item) => item.question);
   return [
-    ...generated,
-    `How have later papers extended ${name}?`,
-    `What limitations of ${name} do citing papers point out?`,
-  ].slice(0, 3);
+    "What new methods do the citing papers propose?",
+    "What limitations or open problems do the citing papers identify?",
+    checked[0] ?? "In which areas or tasks do the citing papers use this work?",
+  ];
 }
 
 /** Measures the title block, so the graph can be centred in the space below it and left of the chat. */

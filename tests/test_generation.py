@@ -43,6 +43,10 @@ def test_extract_answer_removes_reasoning():
     [
         ("The excerpts do not contain enough information to answer.", True),
         ("Memory is updated at test time (Source 1).", False),
+        ("Based on the excerpts, there is no information about later papers.", True),
+        ("Based on the excerpts, there is no mention of any limitations.", True),
+        ("Memory is updated at test time (Source 1). " + "It scales well (Source 2). " * 8
+         + "Source 3 does not mention the cost.", False),
     ],
 )
 def test_is_refusal(answer, expected):
