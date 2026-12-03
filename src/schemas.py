@@ -87,3 +87,23 @@ class SearchResult(BaseModel):
     year: int | None = None
     citation_count: int = 0
     paper_id: str | None = Field(None, description="Set when the paper is already served.")
+
+
+class VerifyRequest(QuestionRequest):
+    answer: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=6000)]
+
+
+class ClaimCheck(BaseModel):
+    claim: str
+    verdict: str = Field(description="SUPPORTED, PARTIAL or NOT_SUPPORTED")
+    source: int | None = Field(None, description="The supporting passage's rank in /explain")
+    paper_id: str | None = None
+    title: str | None = None
+    quote: str | None = None
+
+
+class VerifyResponse(BaseModel):
+    anchor_id: str
+    faithfulness: float | None
+    claims: list[ClaimCheck]
+    judge: str

@@ -1,0 +1,16 @@
+Context from academic papers, as numbered sources:
+{context}
+
+Check each numbered claim below against the sources, one at a time, using this rubric:
+- SUPPORTED: a source states the claim, or it follows directly from what a source states.
+- PARTIAL: a source supports part of the claim, but another part is missing or goes further.
+- NOT_SUPPORTED: no source contains the claim, or a source contradicts it.
+Do not use outside knowledge, even if the claim is true.
+
+For each claim, also give the number of the source that best supports it, or null if none does.
+
+Claims:
+{claims}
+
+Return ONLY a JSON list with one item per claim, with no other text:
+[{"id": 1, "verdict": "SUPPORTED", "source": 2}]
