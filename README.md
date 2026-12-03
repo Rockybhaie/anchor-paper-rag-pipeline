@@ -101,6 +101,8 @@ A build runs in a background thread. `src/runtime_build.py` runs these steps:
 
 The LoRA paper (2106.09685) took 430 seconds and cost $0.0056: 185 citing papers found, 31 related, 15 kept and 1,349 passages.
 
+BERT (1810.04805), built from the live website, took 114 seconds and cost $0.0049: 163 citing papers found, 51 related, 15 kept and 1,260 passages. Its quality report scored faithfulness 1.00 and relevancy 0.67 on 5 questions, judged by `gpt-4o-mini`, and the build appears in the shared MLflow's `runtime-builds` experiment.
+
 ## Frontend
 
 `frontend/` is a React, TypeScript and Vite app.
@@ -330,7 +332,7 @@ Gemini's clean record on swapped names is the strongest result here, and with mo
 ## Tests and CI
 
 ```bash
-pytest          # 237 tests, no keys or network needed
+pytest          # 253 tests, no keys or network needed
 ruff check .
 cd frontend && npm run lint && npm run typecheck && npm run build
 ```
