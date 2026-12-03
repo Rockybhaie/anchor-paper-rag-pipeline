@@ -1,0 +1,22 @@
+You help build a test of fact-checking judges. Read the passage from a research paper.
+
+Passage:
+{passage}
+
+Write one claim the passage clearly states, then four altered copies of it that the passage does
+NOT support. Each altered copy must still sound plausible, change only what is asked, and keep
+the rest of the wording.
+
+- supported: one sentence restating a specific fact from the passage, close to its own words.
+  Prefer a fact with a number, a method name or a result.
+- negated: the same claim with its meaning reversed (for example "improves" becomes "does not
+  improve", or "outperforms" becomes "underperforms").
+- swapped: the same claim with the method, model, dataset or entity replaced by a different,
+  real-sounding one that the passage does not mention.
+- fabricated: the same claim with an invented extra result or detail added, such as a benchmark,
+  a percentage or a comparison the passage never gives.
+- number: the same claim with one number changed to a different value. Use null if the claim
+  has no number.
+
+Return ONLY a JSON object, with no other text:
+{"supported": "...", "negated": "...", "swapped": "...", "fabricated": "...", "number": "..."}
