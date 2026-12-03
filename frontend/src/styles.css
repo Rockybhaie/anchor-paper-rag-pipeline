@@ -105,7 +105,7 @@ a { color: inherit; }
 .card:hover .arrow { transform: translateX(3px); }
 
 /* Search */
-.search { position: relative; width: min(620px, 100%); }
+.search { position: relative; z-index: 20; width: min(620px, 100%); }
 .search input {
   width: 100%;
   border: 1px solid var(--line);
@@ -120,7 +120,7 @@ a { color: inherit; }
 }
 .search input:focus { border-color: rgba(22, 25, 29, 0.4); box-shadow: 0 10px 40px rgba(22, 25, 29, 0.08); }
 .search .go { position: absolute; right: 6px; top: 6px; bottom: 6px; }
-.results { position: absolute; left: 0; right: 0; top: calc(100% + 8px); padding: 6px; text-align: left; max-height: 46vh; overflow: auto; z-index: 20; }
+.results { position: absolute; left: 0; right: 0; top: calc(100% + 8px); padding: 6px; text-align: left; max-height: 46vh; overflow: auto; z-index: 20; background: #fbfbfc; border: 1px solid var(--line); box-shadow: 0 24px 60px rgba(22, 25, 29, 0.18); }
 .result { display: flex; gap: 12px; align-items: center; padding: 10px 12px; border-radius: 12px; cursor: pointer; }
 .result:hover { background: rgba(255, 255, 255, 0.7); }
 .result .t { flex: 1; min-width: 0; }
