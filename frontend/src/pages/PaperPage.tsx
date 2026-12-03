@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ApiError, api, type Job, type PaperRecord } from "../api";
 import { go } from "../router";
-import CitationGraph, { type GraphNode } from "../scene/CitationGraph";
+import CitationGraph, { type Area, type GraphNode } from "../scene/CitationGraph";
 import { CATEGORY_COLORS } from "../scene/common";
 import BuildSteps from "../ui/BuildSteps";
 import ChatPanel from "../ui/ChatPanel";
+import CitedList from "../ui/CitedList";
 
 const key = (title: string) => title.toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 60);
 
@@ -51,11 +52,41 @@ function suggestions(record: PaperRecord | null): string[] {
   ].slice(0, 3);
 }
 
+/** Measures the title block, so the graph can be centred in the space below it and left of the chat. */
+function useFreeArea(building: boolean, listOpen: boolean) {
+  const head = useRef<HTMLElement>(null);
+  const [free, setFree] = useState<Area>({ top: 300, right: 0, bottom: 60, left: 0 });
+  useLayoutEffect(() => {
+    const measure = () => {
+      const wide = window.innerWidth > 860;
+      const top = (head.current?.getBoundingClientRect().bottom ?? 280) + 12;
+      // The chat panel takes the right side on wide screens and the bottom on narrow ones.
+      const right = wide && !building ? Math.min(580, window.innerWidth * 0.42) + 30 : 0;
+      const bottom = wide ? (building ? 60 : 50) : window.innerHeight * 0.56 + 16;
+      // The list of citing papers opens on the left, below the title.
+      const left = wide && listOpen ? Math.min(440, window.innerWidth * 0.32) + 30 : 0;
+      setFree({ top, right, bottom, left });
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    if (head.current) observer.observe(head.current);
+    window.addEventListener("resize", measure);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, [building, listOpen]);
+  return { head, free };
+}
+
 export default function PaperPage({ id, jobId }: { id: string; jobId?: string }) {
   const [record, setRecord] = useState<PaperRecord | null>(null);
   const [job, setJob] = useState<Job | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [lit, setLit] = useState<Set<string>>(new Set());
+  const [listOpen, setListOpen] = useState(false);
+  const [pointed, setPointed] = useState<string | null>(null);
+  const area = useFreeArea(Boolean(jobId), listOpen);
 
   useEffect(() => {
     if (jobId) return;
@@ -89,17 +120,20 @@ export default function PaperPage({ id, jobId }: { id: string; jobId?: string })
   const year = record?.anchor.year ?? job?.paper.year;
   const building = Boolean(jobId && job && job.status !== "done" && job.status !== "failed");
   const quality = record?.quality;
+  const shown = useMemo(() => (pointed ? new Set([...lit, pointed]) : lit), [lit, pointed]);
 
   return (
     <>
-      <CitationGraph title={title} nodes={nodes} lit={lit} building={building} />
-      <header className="paper-head fade-up">
+      <CitationGraph title={title} nodes={nodes} lit={shown} building={building} area={area.free} />
+      <header ref={area.head} className="paper-head fade-up">
         <button className="pill small" onClick={() => go({ page: "home" })}>← All papers</button>
         <h1 className="display blur-in">{title || "…"}</h1>
         <div className="small steel">{[authors, year].filter(Boolean).join(" · ")}</div>
         {record && (
           <div className="chips">
-            <span className="pill small">{record.papers.length} citing papers indexed</span>
+            <button className={`pill small ${listOpen ? "dark" : ""}`} onClick={() => setListOpen(!listOpen)}>
+              {record.papers.length} citing papers · {listOpen ? "hide list" : "see list"}
+            </button>
             {record.featured ? (
               <span className="pill small"><span className="dot" style={{ background: "var(--ok)" }} />Held-out test · faithfulness 98%</span>
             ) : quality?.score != null ? (
@@ -118,6 +152,9 @@ export default function PaperPage({ id, jobId }: { id: string; jobId?: string })
         {error && <div className="error" style={{ marginTop: 10 }}>{error}</div>}
       </header>
       {job && jobId && <BuildSteps job={job} />}
+      {record && listOpen && (
+        <CitedList top={area.free.top} papers={record.papers} onClose={() => setListOpen(false)} onPoint={(title) => setPointed(title ? key(title) : null)} />
+      )}
       <div className="legend">
         {Object.entries(CATEGORY_COLORS).map(([name, color]) => (
           <span key={name}><span className="dot" style={{ background: color }} />{name}</span>
