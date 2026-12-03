@@ -29,7 +29,7 @@
 | Member | Tasks | Main files |
 |---|---|---|
 | Abdullah Irfan | Any paper at runtime: paper lookup, OpenAlex citing papers, the build job and its guards, the Pinecone paper registry, on-demand index loading, the new endpoints, the generator fallback, deployment, README and runbook, release tag | `src/paper_lookup.py`, `src/collect_citations.py`, `src/runtime_build.py`, `src/registry.py`, `src/catalog.py`, `src/rag.py`, `src/schemas.py`, `src/app.py`, `Dockerfile`, `requirements-serve.txt`, `README.md`, `RUNBOOK.md` and their tests |
-| Muhammad Fahad | The frontend: design system, home page, 3D citation graph, build progress, chat with sources, claim checks, monitoring drawer, Vercel deployment, and the frontend job in CI | `frontend/`, `.github/workflows/ci.yml` |
+| Muhammad Fahad | The frontend: design system, home page, 3D citation graph, build progress, chat with sources, claim checks, monitoring drawer, Vercel deployment, and the frontend job in CI; structured logging and Discord alerts for fallback and drift | `frontend/`, `.github/workflows/ci.yml`, `src/observability.py`, `tests/test_observability.py` |
 | Ateeb | Project Focus: the planted-error stress test and 4-judge comparison, `/verify`, quality reports for new papers, the drift flag; the shared MLflow server, its logins and the migration of the 57 runs | `src/judge_stress.py`, `src/verify.py`, `src/quality.py`, `src/live_judge.py`, `src/tracking.py`, `prompts/judge/`, `results/judge_stress/`, `mlflow-server/`, `tools/migrate_mlflow.py`, `tools/mlflow_users.py` and their tests |
 
 ## Milestone 1: reflections

@@ -14,6 +14,7 @@ Only one build runs at a time and at most DAILY_CAP a day, which keeps the cost 
 
 from __future__ import annotations
 
+import logging
 import os
 import threading
 import time
@@ -27,6 +28,7 @@ from datetime import UTC, datetime
 from src import collect_citations as collect
 from src.build_index import build
 from src.config import RAW
+from src.observability import log_event
 from src.prepare_data import prepare_anchor
 
 TARGET_PAPERS = 15
@@ -245,6 +247,7 @@ class BuildManager:
         paper, pipe = job.paper, self.pipeline
         job.status = "running"
         start = time.perf_counter()
+        log_event("build_started", paper=paper["id"], arxiv=paper.get("arxiv"))
         try:
             candidates = self._step(
                 job, "fetch", lambda: pipe.fetch(paper),
@@ -299,11 +302,18 @@ class BuildManager:
             if self.on_record:
                 self.on_record(saved)
             job.status = "done"
+            log_event(
+                "build_done", paper=paper["id"], papers=len(record["papers"]),
+                passages=manifest.get("passages"), quality=(quality or {}).get("score"), **stats,
+            )
         except Exception as error:  # noqa: BLE001 - any failure is reported on the job
             traceback.print_exc()
             if job.step:
                 job.mark(job.step, "failed")
             job.status = "failed"
             job.error = str(error) or type(error).__name__
+            log_event(
+                "build_failed", logging.WARNING, paper=paper["id"], step=job.step, error=job.error
+            )
         finally:
             job.finished_at = now()

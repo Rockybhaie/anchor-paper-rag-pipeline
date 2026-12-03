@@ -48,6 +48,13 @@ export default function MonitorDrawer({ onClose }: { onClose: () => void }) {
         <div className="stat"><b>{stats ? `${stats.builds.today}/${stats.builds.daily_cap}` : "—"}</b><span className="small steel">papers built today</span></div>
       </div>
 
+      {stats?.alerts && (
+        <p className="small steel" style={{ margin: "-12px 0 22px" }}>
+          <span className="dot" style={{ background: stats.alerts.enabled ? "var(--ok)" : "var(--muted)", marginRight: 6 }} />
+          Discord alerts for fallback and drift: {stats.alerts.enabled ? "on" : "off"} · {stats.alerts.sent} sent
+          {stats.alerts.last ? ` · last: ${stats.alerts.last.title} (${stats.alerts.last.at})` : ""}
+        </p>
+      )}
       <div className="label">Can the judge be trusted? Planted-error stress test</div>
       <p className="small steel" style={{ margin: "6px 0 12px" }}>
         140 claims with known answers: half restate a passage, half carry one planted error. A judge must pass

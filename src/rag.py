@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import threading
 import time
 from collections import OrderedDict
@@ -11,6 +12,7 @@ from src.build_index import LoadedIndex, committed_manifest_path, load_index, se
 from src.config import load_anchors
 from src.generation import GeneratedAnswer, generate
 from src.llm import NETWORK_ERRORS
+from src.observability import alert, log_event
 from src.retrieval import retrieve
 from src.vector_store import PineconeStore
 
@@ -136,10 +138,19 @@ class RagEngine:
             try:
                 answer = generate(question, passages, primary, retries=PRIMARY_RETRIES)
                 return answer, primary["model"]
-            except NETWORK_ERRORS:
+            except NETWORK_ERRORS as error:
                 if primary["model"] == FALLBACK_GENERATION["model"]:
                     raise
                 self.primary_paused_until = time.monotonic() + PRIMARY_PAUSE_S
+                # Sent once per pause, since answers skip the primary until the pause ends.
+                details = {
+                    "primary": primary["model"],
+                    "fallback": FALLBACK_GENERATION["model"],
+                    "error": type(error).__name__,
+                    "retry_in": f"{PRIMARY_PAUSE_S // 60} minutes",
+                }
+                log_event("fallback", logging.WARNING, **details)
+                alert("fallback", f"Answers switched to {FALLBACK_GENERATION['model']}", **details)
         fallback = {**primary, **FALLBACK_GENERATION}
         return generate(question, passages, fallback), fallback["model"]
 

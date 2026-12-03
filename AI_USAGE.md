@@ -52,6 +52,7 @@ The team made the main decisions:
   - A 3D research tool in the visual style of a team member's portfolio, hosted on Vercel.
   - No code was taken from the portfolio.
   - After the first deploy, the team rejected the busy home page and an unreadable monitoring panel, chose a simpler layout (search plus paper cards), and asked for a smaller, centred graph. The team also found the page going blank after a question; Claude Code traced it to a React effect that returned `scrollTo`'s Promise in newer Chrome.
+- **Logging and alerts:** added after the instructor asked for them. The team chose Discord over email once Render's free plan turned out to block email ports, and chose to alert only on fallback and drift.
 - **Budget:** at most $1.50 of OpenAI spending, with Gemini's free tier used wherever possible.
 - **Served judge:** keeping `gpt-4o-mini` after the stress test found no judge significantly more accurate. Gemini scored highest but also writes the answers.
 
