@@ -95,7 +95,7 @@ export default function PaperPage({ id, jobId }: { id: string; jobId?: string })
       <CitationGraph title={title} nodes={nodes} lit={lit} building={building} />
       <header className="paper-head fade-up">
         <button className="pill small" onClick={() => go({ page: "home" })}>← All papers</button>
-        <h1 className="serif blur-in">{title || "…"}</h1>
+        <h1 className="display blur-in">{title || "…"}</h1>
         <div className="small steel">{[authors, year].filter(Boolean).join(" · ")}</div>
         {record && (
           <div className="chips">
