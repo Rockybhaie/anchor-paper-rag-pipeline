@@ -5,7 +5,7 @@ simultaneously, without the need for post-processing, leading to state-of-the-ar
 pose reconstruction. However, relying on the full attention [82] causes a quadratic increase in compu-
 tational and memory cost, and results in an offline process that requires re-running inference over all
 images whenever a new frame arrives. Instead, we aim for compute-efficient, on-the-fly streaming
-i",
+i",y
 39,supported,SUPPORTED,Orthogonal low-rank adaptation in Lie groups [75] and Muon-OGD [76] both aim to reduce interference when parameters are updated across tasks.,"erogeneity. Models now contain backbone weights, memory
 parameters, retrieval indices, and update controllers. While
 this separation enhances controllability, it complicates inter-
@@ -16,28 +16,28 @@ f) Geometric Constraints for Parametric Stability: Al-
 though this survey does not treat continual-learning opti-
 mizers as a primary memory architecture, recent constrained
 adaptation methods are relevant to the stability of long-term
-parametr",
+parametr",y
 102,supported,SUPPORTED,"The paper analyzed three architectural choices, namely the existence of recall, the placement of recall, and the presence of outer normalization.","data, but models with them do not necessarily succeed across all tasks. It remains to discover whether there
 exist any sufficient conditions for looped models to generalize to harder-than-seen problems across tasks.
 Conclusion
 This paper introduced a framework for understanding when looped transformers learn generalizable, scalable
 algorithms rather than memorize training-depth solutions, organized around three axes of stability: reacha-
 bility, input-dependence, and geometry. We analyzed three architectural choices – the existence of recall, the
-placement of recall, and the presence of outer ",
+placement of recall, and the presence of outer ",y
 13,fabricated,NOT_SUPPORTED,"The researchers constructed a test corpus of 100 queries, comprising 50 factual queries and 50 fuzzy queries, achieving a classification accuracy of 98.5%.","Real-world workloads mix factual queries that seek specic retrievable answers (such as What is the capital
 of France?) with fuzzy queries that require generation or reasoning (such as Write a poem about Paris).
 A practical memory system must route each query type appropriately: factual queries should retrieve from
 the discrete KO store, while fuzzy queries should pass directly to the LLM. We tested whether a learned
 router can correctly classify query intent with minimal training data.
 Methodology.
-We constructed a test corpus of 100 queries, comprising 50 factual queries (who/what/when/w",
+We constructed a test corpus of 100 queries, comprising 50 factual queries (who/what/when/w",y
 19,swapped,NOT_SUPPORTED,"To design a PyTorch module from a nested learning perspective, there are two important steps and design choices.","Adam (Kingma et al. 2014a), AdaGrad (Duchi et al. 2011), etc.
 A Note on Designing Neural Learning Modules. In the above, we discussed only some examples of possible knowledge
 transfer methods and also the potential connections of different levels. The formulation of NL and neural learning module,
 however, is general and so is not limited to the above specific set of methods. Accordingly, to design a neural learning
 module from a nested learning perspective, there are two important steps and design choices:
 Designing Neural Learning Modules:
-There are two high-level design choices in developing",
+There are two high-level design choices in developing",y
 138,unrelated,NOT_SUPPORTED,Mechanistic Interpretability provides tools like Probing and Circuit Analysis to help understand the mechanism of reasoning in Transformer's layers.,"C-voting is very simple: take the most confident one (Figure 1(a)). We measure the confidence of a
 trajectory through the average top-1 probability that the trajectory finally provides. We experimen-
 tally find that C-voting offers better performance than E-voting in the case of Sudoku-solving with
@@ -45,7 +45,7 @@ AKOrN.
 C-voting can be applied not only to existing models, but also to newly designed, more powerful
 recurrent models. As an example, we introduce ItrSA++, a simple recurrent model with randomized
 initial values. It outperforms HRM on Sudoku-extreme (95.2% vs. 55.0%) and Maze-hard tasks
-(78.6% vs. ",
+(78.6% vs. ",y
 25,negated,NOT_SUPPORTED,"In the Independent (Head-wise) Continuum Memory Systems variant, the knowledge transfer process in Equation 73 is not kept while the output computation in Equation 70 is changed.","all connected through backpropagation in the lowest frequency level. Given an arbitrary 1 ≤𝑠≤𝑘,
 𝜽(𝑓𝑠)
 = arg min
@@ -60,7 +60,7 @@ where C(1) is the context length of the MLP block in the lowest frequency level.
 meta-learned in the lowest frequency, the most persistent knowledge of all components is the compression of the same
 context flow.
 Independent (Head-wise) Continuum Memory Systems. In this variant, we keep the knowledge transfer process
-in Equation 73, but change the output computation in Equation 70. While the previous formulati",
+in Equation 73, but change the output computation in Equation 70. While the previous formulati",y
 94,swapped,NOT_SUPPORTED,"When the spectral radius is less than one, ρ(J) < 1, the weight-gradient causes exponential vanishing.","(a) Both eigenvalues satisfy |λ| < 1: every trajectory converges to x∗. This is input-gradient vanishing.
 (b) One eigenvalue exceeds 1 in magnitude: only the stable manifold (the x-axis, shown in red) converges
 to x∗; all other trajectories diverge.
@@ -69,7 +69,7 @@ fθ. We note that the behavior of ∂xT
 ∂x0 depends strongly on the value of ρ(Jfθ(x∗)), the spectral radius of
 the Jacobian of fθ at the fixed point. As such, we split the dynamics of ∂xT
 ∂x0 into three parts depending
-on ρ(Jfθ(x∗)). We find that",
+on ρ(Jfθ(x∗)). We find that",y
 15,supported,SUPPORTED,"Figure 2 introduces Sparse Selective Caching (SSC) of Memories, where a router measures the contextual similarity of each token to its past segments.","(11)
 Figure 2: Sparse Selective Caching (SSC) of Memories. A router measures the contextual similarity of each
 token to its past segments and chooses a subset of past cached memory for better efficiency.
@@ -100,7 +100,7 @@ L(i)
 qt .
 (13)
 Memory Complexity. In the retrieval process, we use the current memory (online memory) and the cached
-memories of all previous segments and so given a fixed training sequence le",
+memories of all previous segments and so given a fixed training sequence le",y
 130,unrelated,NOT_SUPPORTED,"The researchers constructed a test corpus of 100 queries, comprising 50 factual queries and 50 fuzzy queries.","layer hidden state of the previous decoding step—as an extra position before the current
 token. Pondering therefore occurs in latent space without emitting textual reasoning, enabling
 breadth-first exploration while reusing the same Transformer parameters.
@@ -109,4 +109,4 @@ In CoTFormer [71], every forward pass first computes preliminary token em-
 beddings; these activations are then interleaved back into the sequence and the shared block
 stack is executed again. Early-exited tokens thus attend to deeper refinements of their own
 representations, realizing adaptive depth with minimal parameters.
-Both m",
+Both m",y
