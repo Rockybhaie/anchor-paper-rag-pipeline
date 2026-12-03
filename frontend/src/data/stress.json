@@ -34,6 +34,23 @@
   }
  },
  {
+  "judge": "gemini-3.5-flash-lite",
+  "metrics": {
+   "accuracy": 0.9929,
+   "false_alarm_rate": 0.0143,
+   "error_catch_rate": 1.0,
+   "balanced_accuracy": 0.9929,
+   "catch_negated": 1.0,
+   "catch_swapped": 1.0,
+   "catch_fabricated": 1.0,
+   "catch_number": 1.0,
+   "catch_unrelated": 1.0,
+   "unreadable": 2,
+   "cost_per_claim_usd": 0.0,
+   "mean_seconds_per_claim": 6.42
+  }
+ },
+ {
   "judge": "gpt-oss-20b",
   "metrics": {
    "accuracy": 0.9714,

@@ -51,8 +51,8 @@ export default function MonitorDrawer({ onClose }: { onClose: () => void }) {
       <div className="label">Can the judge be trusted? Planted-error stress test</div>
       <p className="small steel" style={{ margin: "6px 0 12px" }}>
         140 claims with known answers: half restate a passage, half carry one planted error. A judge must pass
-        the true ones and catch the errors. The top two are statistically tied, so the faster one, {SERVED}, checks
-        live answers and powers Verify.
+        the true ones and catch the errors. No judge is significantly more accurate than {SERVED}, which is
+        also the fastest and does not write the answers, so it checks live answers and powers Verify.
       </p>
       <table>
         <thead>
