@@ -10,13 +10,13 @@ from src.evaluate import (
     Budget,
     BudgetExceeded,
     Evaluation,
-    make_artifact_paths_relative,
     pick_judge,
     pick_winner,
     source_hit,
     summarize,
 )
 from src.llm import ChatResult
+from src.tracking import make_artifact_paths_relative
 from tests.conftest import fake_embed
 
 
@@ -249,7 +249,7 @@ def harness(corpus, store, config, monkeypatch, tmp_path):
     monkeypatch.setattr(judge, "embed_texts", lambda texts, cfg: fake_embed(texts))
     calls = {"generation": 0, "judge": 0}
 
-    def fake_generation_chat(provider, model, messages, temperature, max_tokens):
+    def fake_generation_chat(provider, model, messages, temperature, max_tokens, retries=None):
         calls["generation"] += 1
         return ChatResult("Memory guides control (Source 1).", 100, 20, 0.1)
 

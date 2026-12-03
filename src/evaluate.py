@@ -19,7 +19,6 @@ import csv
 import hashlib
 import json
 import os
-import sqlite3
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -34,10 +33,9 @@ from src.config import CONFIGS, RESULTS, ROOT, apply_overrides, load_anchors, lo
 from src.generation import format_context, generate, is_refusal
 from src.judge import Judge
 from src.retrieval import retrieve
+from src.tracking import finish, get_experiment, use_tracking
 from src.vector_store import PineconeStore
 
-TRACKING_URI = "sqlite:///mlflow.db"
-ARTIFACT_FOLDER = "mlartifacts"
 PRIMARY_METRIC = "faithfulness"
 BUDGET_USD = 3.0
 MAX_WORKERS = 4
@@ -330,13 +328,6 @@ def flatten(config: dict) -> dict:
     }
 
 
-def get_experiment(name: str) -> str:
-    experiment = mlflow.get_experiment_by_name(name)
-    if experiment:
-        return experiment.experiment_id
-    return mlflow.create_experiment(name, artifact_location=f"{ARTIFACT_FOLDER}/{name}")
-
-
 def log_run(
     experiment: str,
     run_name: str,
@@ -369,21 +360,6 @@ def mark_winner(run_id: str, note: str) -> None:
     client = MlflowClient()
     client.set_tag(run_id, "winner", "true")
     client.set_tag(run_id, "mlflow.note.content", note)
-
-
-def make_artifact_paths_relative(database: Path) -> None:
-    """MLflow saves full paths. Relative ones keep artifacts working after a clone."""
-    marker = f"/{ARTIFACT_FOLDER}/"
-    connection = sqlite3.connect(database)
-    with connection:
-        for table, column in (("experiments", "artifact_location"), ("runs", "artifact_uri")):
-            query = f"select rowid, {column} from {table} where {column} like ?"
-            for rowid, value in connection.execute(query, (f"%{marker}%",)).fetchall():
-                relative = f"./{ARTIFACT_FOLDER}/" + value.split(marker, 1)[1]
-                connection.execute(
-                    f"update {table} set {column} = ? where rowid = ?", (relative, rowid)
-                )
-    connection.close()
 
 
 class Evaluation:
@@ -704,7 +680,7 @@ def main() -> None:
 
     os.chdir(ROOT)
     plan = load_yaml(CONFIGS / "stages.yaml")
-    mlflow.set_tracking_uri(TRACKING_URI)
+    print(f"Logging runs to {use_tracking()}")
     evaluation = Evaluation(PineconeStore())
     try:
         if args.split != "test":
@@ -716,9 +692,7 @@ def main() -> None:
             evaluation.run_final(plan["final"])
     finally:
         evaluation.write_reports()
-        database = ROOT / "mlflow.db"
-        if database.exists():
-            make_artifact_paths_relative(database)
+        finish(ROOT)
         print(f"Estimated spend so far: ${evaluation.budget.spent:.3f}")
 
 
