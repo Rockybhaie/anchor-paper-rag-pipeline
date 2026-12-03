@@ -19,6 +19,19 @@ REFUSAL_PHRASES = (
     "excerpts are insufficient",
     "cannot answer",
 )
+# These also appear inside real answers ("Source 2 does not mention X, but..."), so they only
+# count as a refusal near the start, where the generator puts its refusal.
+OPENING_REFUSAL_PHRASES = (
+    "there is no information",
+    "there is no mention",
+    "no information about",
+    "no information regarding",
+    "do not mention",
+    "does not mention",
+    "do not discuss",
+    "does not discuss",
+)
+OPENING_CHARS = 200
 
 
 @dataclass
@@ -62,7 +75,10 @@ def extract_answer(text: str) -> str:
 
 def is_refusal(answer: str) -> bool:
     lowered = answer.lower()
-    return any(phrase in lowered for phrase in REFUSAL_PHRASES)
+    opening = lowered[:OPENING_CHARS]
+    return any(phrase in lowered for phrase in REFUSAL_PHRASES) or any(
+        phrase in opening for phrase in OPENING_REFUSAL_PHRASES
+    )
 
 
 def generate(question: str, passages: list[dict], generation: dict,

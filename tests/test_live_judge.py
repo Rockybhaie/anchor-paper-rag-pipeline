@@ -111,6 +111,21 @@ def test_answers_without_claims_are_counted_apart():
     assert summary["average_relevancy"] == 0.4
 
 
+def test_refusals_that_make_claims_are_kept_out_of_drift():
+    # The judge scores "there is no information" as an unsupported claim; offline evaluation
+    # counts such answers as refusals, so the live judge must too.
+    live_judge = LiveJudge(sample_rate=1.0, judge_class=FakeJudge)
+    live_judge.judge_class = type(
+        "LowScore", (FakeJudge,), {"score": lambda self, q, a, c: JudgeResult(0.33, 0.5)}
+    )
+
+    live_judge.score("Q?", "Based on the excerpts, there is no information about later work.", [])
+
+    summary = live_judge.summary()
+    assert summary["no_claims"] == 1
+    assert summary["recent_faithfulness"] is None
+
+
 def test_sampling_is_read_from_the_environment(monkeypatch):
     monkeypatch.setenv("JUDGE_SAMPLE_RATE", "0.5")
     monkeypatch.setenv("JUDGE_MAX_PER_HOUR", "12")

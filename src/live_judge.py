@@ -12,7 +12,7 @@ import threading
 import time
 from collections import deque
 
-from src.generation import format_context
+from src.generation import format_context, is_refusal
 from src.judge import Judge
 
 # The Stage 1 winner: the judge that best told real passages from unrelated ones.
@@ -83,8 +83,10 @@ class LiveJudge:
             self.judged += 1
             self.cost += result.cost
             self.relevancy.append(result.relevancy)
-            if result.faithfulness is None:
-                # No factual claims, which usually means the system declined to answer.
+            if result.faithfulness is None or is_refusal(answer):
+                # A refusal, counted the same way as in the offline evaluation: a refusal phrase,
+                # or no factual claims. Its "claim" that nothing is said would score as unsupported
+                # and drag faithfulness down, which is not the drift the flag is meant to catch.
                 self.refusals += 1
             else:
                 self.faithfulness.append(result.faithfulness)
