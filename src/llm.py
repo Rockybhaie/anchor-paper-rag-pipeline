@@ -98,8 +98,12 @@ def chat(
     temperature: float = 0.0,
     max_tokens: int = 512,
     client: OpenAI | None = None,
+    retries: int = MAX_RETRIES,
 ) -> ChatResult:
-    """Call a chat model, retrying on rate limits and dropping temperature if it is rejected."""
+    """Call a chat model, retrying on rate limits and dropping temperature if it is rejected.
+
+    Fewer retries fail faster, for callers that have a fallback model.
+    """
     client = client or get_client(provider)
     kwargs = {"model": model, "messages": messages, "temperature": temperature}
     effort = reasoning_effort(model)
@@ -111,7 +115,7 @@ def chat(
 
     temperature_applied = True
     wait = 5.0
-    for attempt in range(MAX_RETRIES):
+    for attempt in range(retries):
         start = time.perf_counter()
         try:
             response = client.chat.completions.create(**kwargs)
@@ -122,7 +126,7 @@ def chat(
                 continue
             raise
         except NETWORK_ERRORS:
-            if attempt == MAX_RETRIES - 1:
+            if attempt == retries - 1:
                 raise
             time.sleep(wait)
             wait = min(wait * 2, 60.0)

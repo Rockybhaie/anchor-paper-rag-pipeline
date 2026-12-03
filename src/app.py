@@ -6,16 +6,37 @@ import os
 import time
 from contextlib import asynccontextmanager
 
-from fastapi import BackgroundTasks, FastAPI, HTTPException, Request
+import requests
+from fastapi import BackgroundTasks, FastAPI, HTTPException, Query, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from openai import OpenAIError
 from pinecone.exceptions import PineconeException
 
+from src.catalog import Catalog, summary
 from src.config import load_config
 from src.live_judge import LiveJudge
+from src.paper_lookup import PaperNotFound, lookup_arxiv, parse_arxiv_id, resolve
 from src.rag import RagEngine
-from src.schemas import ExplainResponse, PredictResponse, QuestionRequest
+from src.registry import Registry
+from src.runtime_build import BuildManager, BuildRefused, Pipeline
+from src.schemas import (
+    BuildRequest,
+    ExplainResponse,
+    PaperSummary,
+    PredictResponse,
+    QuestionRequest,
+    SearchResult,
+)
 
-VERSION = "2.0.0"
+VERSION = "3.0.0"
+
+
+def log_build(record: dict) -> None:
+    """MLflow is imported only when a build finishes, so the idle service stays small."""
+    from src.tracking import log_build as log_to_mlflow
+
+    log_to_mlflow(record)
 
 
 class RequestStats:
@@ -48,23 +69,48 @@ class RequestStats:
         }
 
 
-def create_app(engine: RagEngine | None = None, live_judge: LiveJudge | None = None) -> FastAPI:
+def create_app(
+    engine: RagEngine | None = None,
+    live_judge: LiveJudge | None = None,
+    builder: BuildManager | None = None,
+) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         # Fails at startup with a clear message if the saved index has not been built.
         config_name = os.environ.get("ANCHOR_RAG_CONFIG", "serving")
-        app.state.engine = engine or RagEngine(load_config(config_name))
+        rag = engine or RagEngine(load_config(config_name))
+        if rag.registry is None:
+            rag.registry = Registry(rag.store, rag.config["embedding"]["model"])
+        app.state.engine = rag
+        app.state.catalog = Catalog(rag.registry, featured=list(rag.indexes))
+
+        app.state.builder = builder or BuildManager(
+            Pipeline(rag.config, rag.store),
+            rag.registry,
+            on_built=rag.forget,
+            on_record=log_build,
+        )
         app.state.live_judge = live_judge or LiveJudge.from_env()
         app.state.started_at = time.time()
         yield
 
     app = FastAPI(
         title="Anchor Paper RAG",
-        description="Answers questions from four anchor papers and the papers that cite them.",
+        description=(
+            "Answers questions about a research paper from the papers that cite it. Four papers "
+            "are featured; any other arXiv paper can be built while the service runs."
+        ),
         version=VERSION,
         lifespan=lifespan,
     )
     app.state.stats = RequestStats()
+    # The frontend is served from another domain (Vercel), so browsers need CORS headers.
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=os.environ.get("CORS_ORIGINS", "*").split(","),
+        allow_methods=["GET", "POST"],
+        allow_headers=["Content-Type"],
+    )
 
     @app.middleware("http")
     async def track_requests(request: Request, call_next):
@@ -75,12 +121,14 @@ def create_app(engine: RagEngine | None = None, live_judge: LiveJudge | None = N
 
     def run(request: Request, method: str, body: QuestionRequest):
         rag = request.app.state.engine
-        anchor_id = body.anchor_id.value
-        if anchor_id not in rag.indexes:
-            raise HTTPException(status_code=503, detail=f"No index is loaded for {anchor_id}.")
         try:
-            return getattr(rag, method)(anchor_id, body.question)
-        except (OpenAIError, PineconeException, RuntimeError) as error:
+            if rag.index_for(body.anchor_id) is None:
+                raise HTTPException(
+                    status_code=404,
+                    detail=f"No paper {body.anchor_id}. See GET /papers, or build it.",
+                )
+            return getattr(rag, method)(body.anchor_id, body.question)
+        except (OpenAIError, PineconeException, RuntimeError, ValueError) as error:
             raise HTTPException(
                 status_code=503, detail=f"A required service failed: {type(error).__name__}"
             ) from error
@@ -100,6 +148,72 @@ def create_app(engine: RagEngine | None = None, live_judge: LiveJudge | None = N
         """Return the passages used for a question and the paper each came from."""
         return run(request, "explain", body)
 
+    @app.get("/papers", response_model=list[PaperSummary])
+    def papers(request: Request) -> list[dict]:
+        """The featured papers, then the papers built at runtime, newest first."""
+        return [summary(record) for record in request.app.state.catalog.all()]
+
+    @app.get("/papers/search", response_model=list[SearchResult])
+    def search_papers(
+        request: Request,
+        q: str = Query(min_length=3, max_length=200, description="A title, arXiv link or ID"),
+    ) -> list[dict]:
+        """Find arXiv papers by title, link or ID. paper_id is set for papers already served."""
+        try:
+            found = resolve(q)
+        except PaperNotFound:
+            return []
+        except requests.RequestException as error:
+            raise HTTPException(status_code=503, detail="Paper search is unavailable.") from error
+        catalog = request.app.state.catalog
+        results = []
+        for paper in found:
+            served = catalog.by_arxiv(paper["arxiv"])
+            results.append(paper | {"paper_id": served["id"] if served else None})
+        return results
+
+    @app.post("/papers", status_code=202)
+    def build_paper(request: Request, body: BuildRequest) -> JSONResponse:
+        """Start building a paper's index in the background, then poll GET /jobs/{job_id}.
+
+        Returns 200 if the paper is already served, 409 while another build runs, and 429 once
+        the daily limit is reached.
+        """
+        arxiv = parse_arxiv_id(body.paper)
+        if arxiv is None:
+            raise HTTPException(status_code=422, detail="Enter an arXiv link or ID.")
+        served = request.app.state.catalog.by_arxiv(arxiv)
+        if served:
+            return JSONResponse({"status": "ready", "paper_id": served["id"]}, status_code=200)
+        try:
+            paper = lookup_arxiv(arxiv)
+            job = request.app.state.builder.start(paper)
+        except PaperNotFound as error:
+            raise HTTPException(status_code=404, detail=str(error)) from error
+        except BuildRefused as error:
+            detail = {"message": str(error), "job_id": error.job.id if error.job else None}
+            raise HTTPException(status_code=error.status, detail=detail) from error
+        except requests.RequestException as error:
+            raise HTTPException(status_code=503, detail="Paper lookup is unavailable.") from error
+        content = {"status": "building", "paper_id": paper["id"], "job": job.to_dict()}
+        return JSONResponse(content, status_code=202)
+
+    @app.get("/jobs/{job_id}")
+    def job_status(request: Request, job_id: str) -> dict:
+        """Progress of a build: each step's status, and the citing papers found so far."""
+        job = request.app.state.builder.get(job_id)
+        if job is None:
+            raise HTTPException(status_code=404, detail="No such job. Jobs end on a restart.")
+        return job.to_dict()
+
+    @app.get("/papers/{paper_id}")
+    def paper_detail(request: Request, paper_id: str) -> dict:
+        """One paper with its citing papers, their categories and scores."""
+        record = request.app.state.catalog.get(paper_id)
+        if record is None:
+            raise HTTPException(status_code=404, detail=f"No paper {paper_id}.")
+        return record
+
     @app.get("/health")
     def health(request: Request) -> dict:
         """Report that the service is up and which anchors it serves. Calls no outside service."""
@@ -111,11 +225,18 @@ def create_app(engine: RagEngine | None = None, live_judge: LiveJudge | None = N
 
     @app.get("/stats")
     def stats(request: Request) -> dict:
-        """Request count and average latency since start, and the live judge's scores."""
+        """Request count and average latency since start, the live judge, and today's builds."""
         uptime_s = time.time() - request.app.state.started_at
+        builder = request.app.state.builder
+        running = builder.running()
         return request.app.state.stats.summary() | {
             "uptime_s": int(uptime_s),
             "live_judge": request.app.state.live_judge.summary(),
+            "builds": {
+                "today": builder.builds_today(),
+                "daily_cap": builder.daily_cap,
+                "running": running.paper["id"] if running else None,
+            },
         }
 
     return app

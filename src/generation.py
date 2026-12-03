@@ -6,7 +6,7 @@ import re
 from dataclasses import dataclass
 
 from src.config import PROMPTS
-from src.llm import chat, estimate_cost
+from src.llm import MAX_RETRIES, chat, estimate_cost
 
 REFUSAL_PHRASES = (
     "does not contain enough",
@@ -65,13 +65,15 @@ def is_refusal(answer: str) -> bool:
     return any(phrase in lowered for phrase in REFUSAL_PHRASES)
 
 
-def generate(question: str, passages: list[dict], generation: dict) -> GeneratedAnswer:
+def generate(question: str, passages: list[dict], generation: dict,
+             retries: int = MAX_RETRIES) -> GeneratedAnswer:
     result = chat(
         generation["provider"],
         generation["model"],
         build_messages(generation["prompt"], question, passages),
         temperature=generation["temperature"],
         max_tokens=generation["max_tokens"],
+        retries=retries,
     )
     return GeneratedAnswer(
         text=extract_answer(result.text),
