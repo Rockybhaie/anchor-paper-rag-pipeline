@@ -40,7 +40,10 @@ export default function ChatPanel({ paperId, suggestions, onSources }: Props) {
   const [input, setInput] = useState("");
   const thread = useRef<HTMLDivElement>(null);
 
-  useEffect(() => thread.current?.scrollTo({ top: thread.current.scrollHeight, behavior: "smooth" }), [turns]);
+  // Braces matter: newer Chrome returns a Promise from scrollTo, and React would call it as a cleanup.
+  useEffect(() => {
+    thread.current?.scrollTo({ top: thread.current.scrollHeight, behavior: "smooth" });
+  }, [turns]);
 
   const update = (index: number, change: Partial<Turn>) =>
     setTurns((all) => all.map((turn, i) => (i === index ? { ...turn, ...change } : turn)));
