@@ -256,28 +256,34 @@ All setups except B use recursive 800/120 chunks, 8 passages, prompt P1 and temp
   - **number:** a changed number
   - **unrelated:** a claim from a different anchor's corpus
 - Each claim is judged alone, against its passage plus 3 distractor passages, as in the live app.
-- The set has 140 claims: 70 supported and 70 wrong. A sample of 10 is in `sanity_check.csv` for the team to check by hand.
+- The set has 140 claims: 70 supported and 70 wrong. The team read a random sample of 10 against their passages (`sanity_check.csv`) and agreed with all 10 labels.
 
 **Results** (logged to `focus-judge-stress-test`; the full table is in `results/judge_stress/results.md`):
 
 | Judge | Accuracy | True claims rejected | Errors caught | Negated | Swapped | Fabricated | Number | Unrelated | $ per 1,000 claims | Seconds per claim |
 |---|---|---|---|---|---|---|---|---|---|---|
-| `gpt-oss-20b` (Groq) | **97.1%** | 1.4% | **95.7%** | 100% | 75% | 100% | 100% | 100% | free tier | 5.8 |
+| `gemini-3.5-flash-lite` (also writes the answers) | **99.3%**\* | 1.4% | **100%**\* | 100% | **100%** | 100%\* | 100%\* | 100% | free tier | 6.4 |
+| `gpt-oss-20b` (Groq) | 97.1% | 1.4% | 95.7% | 100% | 75% | 100% | 100% | 100% | free tier | 5.8 |
 | **`gpt-4o-mini` (served)** | 95.7% | 1.4% | 92.9% | 93% | 75% | 93% | 100% | 100% | 0.16 | **1.3** |
 | `gpt-5-nano` | 85.7% | 8.6% | 80.0% | 93% | 33% | 93% | 50% | 96% | 0.06 | 1.3 |
 
-Claims per type: negated 14, swapped 12, fabricated 15, number 6, unrelated 23. The `gemini-3.5-flash-lite` run stopped when the free tier's daily quota ran out, and will be added when it completes.
+Claims per type: negated 14, swapped 12, fabricated 15, number 6, unrelated 23. \*Two of Gemini's replies could not be read, both on wrong claims (one fabricated, one number), so they count as caught. Counting them as misses gives 97.9% accuracy and 97.1% of errors caught.
 
 **What it shows:**
-- Swapped names are the hardest error for every judge. A claim that credits the wrong method still reads as fluent and on-topic.
+- Swapped names are the hardest error. A claim that credits the wrong method still reads as fluent and on-topic: every judge except Gemini missed at least a quarter of them.
 - `gpt-5-nano` rejects 6 times as many true claims and misses most swapped names. Milestone 1 could not show this, because it only compared real passages with unrelated ones.
 
-**2. The served judge is chosen from these results.** `gpt-4o-mini` and `gpt-oss-20b` disagree on only 6 of the 140 claims (4 to 2), and an exact McNemar test finds no real difference (p = 0.69). We keep `gpt-4o-mini`:
-- It is about 4.6 times faster, which matters because **Verify** runs while the user waits.
-- It has no free-tier rate limit.
+**2. The served judge is chosen from these results.** No judge is significantly more accurate than `gpt-4o-mini`. An exact McNemar test compares two judges on the claims where they disagree:
+- `gemini-3.5-flash-lite`: right on 6 claims where `gpt-4o-mini` was wrong, and wrong on 1 where it was right (p = 0.13; p = 0.51 if its 2 unreadable replies count as misses).
+- `gpt-oss-20b`: 4 to 2 (p = 0.69).
+
+So we keep `gpt-4o-mini`:
+- **It is independent of the answers.** Gemini writes them, and a model judging its own output is a known source of bias.
+- It is about 5 times faster than Gemini or `gpt-oss-20b`, which matters because **Verify** runs while the user waits.
+- It has no free-tier rate limit. Gemini's daily quota is shared with answer generation, and it ran out once during this test.
 - The offline score that drift is measured against was judged by it, so the two stay comparable.
 
-`gpt-oss-20b` is a free backup that is just as accurate. Judging with `gpt-5-nano` would have cut cost by 60%, but it would have wrongly failed about 1 true claim in 12.
+Gemini's clean record on swapped names is the strongest result here, and with more claims it may prove significantly better. `gpt-oss-20b` is a free backup that is just as accurate. Judging with `gpt-5-nano` would have cut cost by 60%, but it would have wrongly failed about 1 true claim in 12.
 
 **3. Claim-by-claim checking in the product.** `POST /verify` and the app's **Verify claims** button run the chosen judge on an answer. Each claim gets a verdict and the quote that supports it, linked to its source.
 
