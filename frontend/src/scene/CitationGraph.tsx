@@ -1,4 +1,4 @@
-import { Line, OrbitControls } from "@react-three/drei";
+import { Line, PresentationControls } from "@react-three/drei";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
@@ -26,7 +26,7 @@ const tmpScale = new THREE.Vector3();
 /** Chosen papers sit closer to the anchor the more closely they build on it. */
 function innerRadius(total: number | null): number {
   const score = Math.min(15, Math.max(5, total ?? 10));
-  return 1.75 + ((15 - score) / 10) * 1.5;
+  return 1.45 + ((15 - score) / 10) * 1.35;
 }
 
 function Node({ node, home, target, lit, hover, onHover }: {
@@ -36,14 +36,14 @@ function Node({ node, home, target, lit, hover, onHover }: {
   const material = useRef<THREE.MeshStandardMaterial>(null);
   const color =
     lit ? LIT_COLOR : node.state === "chosen" || node.state === "scored" ? categoryColor(node.category) : FAINT_COLOR;
-  const size = node.state === "chosen" ? 0.13 + ((node.total ?? 10) - 5) * 0.008 : node.state === "weak" ? 0.045 : 0.065;
+  const size = node.state === "chosen" ? 0.085 + ((node.total ?? 10) - 5) * 0.006 : node.state === "weak" ? 0.035 : 0.05;
 
   useFrame(({ clock }, delta) => {
     if (!mesh.current || !material.current) return;
     // Every change of state is an animation: positions and colours ease towards their targets.
     mesh.current.position.lerp(target, 1 - Math.exp(-delta * 2.2));
     const pulse = lit ? 1 + Math.sin(clock.elapsedTime * 4) * 0.12 : 1;
-    const scale = (hover ? 1.5 : 1) * pulse * size;
+    const scale = (hover ? 1.6 : 1) * pulse * size;
     mesh.current.scale.lerp(tmpScale.setScalar(scale), 0.15);
     material.current.color.lerp(tmpColor.set(color), 0.08);
     material.current.opacity += ((node.state === "weak" ? 0.35 : 1) - material.current.opacity) * 0.08;
@@ -80,11 +80,11 @@ function Anchor({ building }: { building: boolean }) {
   return (
     <group>
       <mesh>
-        <sphereGeometry args={[0.62, 64, 64]} />
+        <sphereGeometry args={[0.34, 64, 64]} />
         <meshStandardMaterial color={ANCHOR_COLOR} metalness={0.85} roughness={0.18} />
       </mesh>
       <mesh ref={ring}>
-        <torusGeometry args={[0.95, 0.008, 8, 128]} />
+        <torusGeometry args={[0.56, 0.005, 8, 128]} />
         <meshStandardMaterial color={building ? LIT_COLOR : "#5c646c"} metalness={0.6} roughness={0.3} />
       </mesh>
     </group>
@@ -97,7 +97,7 @@ function Graph({ nodes, lit, building, hover, onHover }: Omit<Props, "title"> & 
   const wide = size.width > 860;
   const offset = wide ? -viewport.width * 0.17 : 0;
   const lower = wide ? -viewport.height * 0.09 : -viewport.height * 0.12;
-  const scale = wide ? 0.86 : 0.7;
+  const scale = wide ? 0.95 : 0.75;
 
   const { homes, targets } = useMemo(() => {
     const outer = spherePoints(nodes.length, OUTER, 0.3);
@@ -113,15 +113,20 @@ function Graph({ nodes, lit, building, hover, onHover }: Omit<Props, "title"> & 
   }, [nodes]);
 
   const group = useRef<THREE.Group>(null);
+  const spin = useRef<THREE.Group>(null);
   useFrame((_, delta) => {
-    if (!group.current) return;
+    if (!group.current || !spin.current) return;
     const ease = Math.min(1, delta * 3);
     group.current.position.x += (offset - group.current.position.x) * ease;
     group.current.position.y += (lower - group.current.position.y) * ease;
+    // The graph turns about its own centre (the anchor), slowly, and holds still while a paper is hovered.
+    if (!hover) spin.current.rotation.y += delta * (building ? 0.35 : 0.08);
   });
 
   return (
     <group ref={group} scale={scale}>
+      <PresentationControls global cursor={false} polar={[-0.5, 0.5]} azimuth={[-Infinity, Infinity]} speed={1.4}>
+      <group ref={spin}>
       <Anchor building={building} />
       {nodes.map((node, i) => (
         <Node
@@ -139,13 +144,15 @@ function Graph({ nodes, lit, building, hover, onHover }: Omit<Props, "title"> & 
           <Line
             key={`edge-${node.key}`}
             points={[[0, 0, 0], targets[i]]}
-            color={lit.has(node.key) ? LIT_COLOR : "#9aa0a6"}
-            lineWidth={lit.has(node.key) ? 1.6 : 0.6}
+            color={lit.has(node.key) ? LIT_COLOR : "#a7adb3"}
+            lineWidth={lit.has(node.key) ? 1.4 : 0.5}
             transparent
-            opacity={lit.has(node.key) ? 0.9 : 0.45}
+            opacity={lit.has(node.key) ? 0.9 : 0.35}
           />
         ) : null,
       )}
+      </group>
+      </PresentationControls>
     </group>
   );
 }
@@ -180,7 +187,6 @@ export default function CitationGraph(props: Props) {
       <Canvas className="canvas" camera={{ position: [0, 0.9, 9.5], fov: 42 }} dpr={[1, 2]} onPointerMissed={() => setHover(null)}>
         <Stage />
         <Graph nodes={props.nodes} lit={props.lit} building={props.building} hover={hover} onHover={setHover} />
-        <OrbitControls enablePan={false} minDistance={5} maxDistance={15} autoRotate={!hover} autoRotateSpeed={props.building ? 0.9 : 0.25} enableDamping />
       </Canvas>
       <Tooltip hover={hover} />
     </>

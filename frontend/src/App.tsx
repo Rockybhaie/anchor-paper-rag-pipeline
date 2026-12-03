@@ -54,7 +54,7 @@ export default function App() {
         <div className="waking">
           <div className="fade-up">
             <div className={server === "waking" ? "ring" : ""} />
-            <div className="serif" style={{ fontSize: 30 }}>
+            <div className="display" style={{ fontSize: 24 }}>
               {server === "waking" ? "Waking the server" : "The server is not answering"}
             </div>
             <div className="small steel" style={{ maxWidth: 360, margin: "6px auto 0" }}>
@@ -65,7 +65,12 @@ export default function App() {
           </div>
         </div>
       )}
-      {drawer && <MonitorDrawer onClose={() => setDrawer(false)} />}
+      {drawer && (
+        <>
+          <div className="scrim" onClick={() => setDrawer(false)} />
+          <MonitorDrawer onClose={() => setDrawer(false)} />
+        </>
+      )}
     </>
   );
 }

@@ -26,9 +26,9 @@ export default function MonitorDrawer({ onClose }: { onClose: () => void }) {
   const drift = judge?.drift == null ? "Collecting" : judge.drift ? "Drift" : "Stable";
 
   return (
-    <div className="drawer glass">
+    <div className="drawer" role="dialog" aria-label="Monitoring">
       <div className="row" style={{ justifyContent: "space-between" }}>
-        <div className="serif" style={{ fontSize: 34 }}>Monitoring</div>
+        <div className="display" style={{ fontSize: 28 }}>Monitoring</div>
         <button className="pill" onClick={onClose}>Close</button>
       </div>
       {error && <div className="error">{error}</div>}
