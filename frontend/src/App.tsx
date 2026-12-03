@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "./api";
 import Home from "./pages/Home";
+import PaperPage from "./pages/PaperPage";
 import { go, useRoute } from "./router";
 import MonitorDrawer from "./ui/MonitorDrawer";
 
@@ -48,13 +49,7 @@ export default function App() {
         </div>
       </nav>
       {server === "up" ? (
-        route.page === "home" ? (
-          <Home />
-        ) : (
-          <div className="waking">
-            <div className="serif fade-up" style={{ fontSize: 30 }}>The paper view is on its way.</div>
-          </div>
-        )
+        route.page === "home" ? <Home /> : <PaperPage key={route.id + (route.job ?? "")} id={route.id} jobId={route.job} />
       ) : (
         <div className="waking">
           <div className="fade-up">
