@@ -61,7 +61,7 @@ def test_explain_returns_the_passages_and_their_papers(client):
 @pytest.mark.parametrize(
     "payload",
     [
-        {"anchor_id": "not_an_anchor", "question": "A valid question here?"},
+        {"anchor_id": "Not An Anchor!", "question": "A valid question here?"},
         {"anchor_id": "titans", "question": ""},
         {"anchor_id": "titans", "question": "   a  "},
         {"anchor_id": "titans", "question": "x" * 501},
@@ -74,9 +74,12 @@ def test_invalid_requests_are_rejected(client, path, payload):
     assert client.post(path, json=payload).status_code == 422
 
 
-def test_anchor_without_a_loaded_index_returns_503(client):
-    payload = {"anchor_id": "hrm", "question": "A valid question here?"}
-    assert client.post("/predict", json=payload).status_code == 503
+@pytest.mark.parametrize("anchor_id", ["hrm", "arxiv-9999-99999"])
+def test_a_paper_that_is_not_served_returns_404(client, anchor_id):
+    payload = {"anchor_id": anchor_id, "question": "A valid question here?"}
+    response = client.post("/predict", json=payload)
+    assert response.status_code == 404
+    assert "GET /papers" in response.json()["detail"]
 
 
 def test_a_failed_model_call_returns_503(client, monkeypatch):
@@ -118,7 +121,7 @@ def test_health_reports_ok_and_the_loaded_anchors(client):
     response = client.get("/health")
 
     assert response.status_code == 200
-    assert response.json() == {"status": "ok", "version": "2.0.0", "anchors": ["titans"]}
+    assert response.json() == {"status": "ok", "version": "3.0.0", "anchors": ["titans"]}
 
 
 def test_stats_count_requests_and_average_their_latency(client):
@@ -145,3 +148,54 @@ def test_stats_report_uptime_and_the_live_judge(client):
 
     assert stats["uptime_s"] >= 0
     assert {"enabled", "judged", "failed", "average_faithfulness"} <= stats["live_judge"].keys()
+    assert stats["builds"] == {"today": 0, "daily_cap": 10, "running": None}
+
+
+def test_papers_lists_the_featured_paper_with_its_citing_papers(client):
+    papers = client.get("/papers").json()
+    assert [paper["id"] for paper in papers] == ["titans"]
+    assert papers[0]["featured"] and papers[0]["arxiv"] == "2501.00663"
+    assert papers[0]["citing_papers"] == 14
+
+    record = client.get("/papers/titans").json()
+    assert len(record["papers"]) == 14
+    assert {"title", "arxiv", "category", "total"} <= record["papers"][0].keys()
+    assert client.get("/papers/arxiv-9999-99999").status_code == 404
+
+
+def test_search_marks_papers_that_are_already_served(client, monkeypatch):
+    found = [
+        {"arxiv": "2501.00663", "title": "Titans", "authors": "B", "year": 2025},
+        {"arxiv": "2305.18290", "title": "DPO", "authors": "R", "year": 2023},
+    ]
+    monkeypatch.setattr(app_module, "resolve", lambda q: found)
+
+    results = client.get("/papers/search", params={"q": "memory"}).json()
+
+    assert [(r["arxiv"], r["paper_id"]) for r in results] == [
+        ("2501.00663", "titans"),
+        ("2305.18290", None),
+    ]
+
+
+def test_building_a_served_paper_returns_it_at_once(client):
+    response = client.post("/papers", json={"paper": "https://arxiv.org/abs/2501.00663v2"})
+    assert response.status_code == 200
+    assert response.json() == {"status": "ready", "paper_id": "titans"}
+
+
+def test_building_needs_an_arxiv_link_or_id(client):
+    response = client.post("/papers", json={"paper": "attention is all you need"})
+    assert response.status_code == 422
+
+
+def test_unknown_jobs_return_404(client):
+    assert client.get("/jobs/nope").status_code == 404
+
+
+def test_cors_allows_the_frontend(client):
+    response = client.options(
+        "/papers",
+        headers={"Origin": "https://example.vercel.app", "Access-Control-Request-Method": "GET"},
+    )
+    assert response.headers["access-control-allow-origin"] in ("*", "https://example.vercel.app")

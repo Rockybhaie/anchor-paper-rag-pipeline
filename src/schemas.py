@@ -2,19 +2,17 @@
 
 from __future__ import annotations
 
-from enum import StrEnum
 from typing import Annotated
 
 from pydantic import BaseModel, Field, StringConstraints
 
-from src.config import load_anchors
-
-AnchorId = StrEnum("AnchorId", {anchor: anchor for anchor in load_anchors()})
+# A featured paper such as nested_learning, or a runtime-built one such as arxiv-2305-18290.
+PaperId = Annotated[str, StringConstraints(pattern=r"^[a-z0-9][a-z0-9_\-]{1,63}$")]
 Question = Annotated[str, StringConstraints(strip_whitespace=True, min_length=5, max_length=500)]
 
 
 class QuestionRequest(BaseModel):
-    anchor_id: AnchorId = Field(description="Which anchor paper's corpus to search.")
+    anchor_id: PaperId = Field(description="Which paper's corpus to search, from GET /papers.")
     question: Question = Field(description="The question to answer.")
 
     model_config = {
@@ -57,3 +55,35 @@ class ExplainResponse(BaseModel):
     question: str
     passages: list[Passage]
     setup: str
+
+
+ArxivInput = Annotated[str, StringConstraints(strip_whitespace=True, min_length=4, max_length=200)]
+
+
+class BuildRequest(BaseModel):
+    paper: ArxivInput = Field(
+        description="An arXiv link or ID, such as 2305.18290. Find titles with /papers/search."
+    )
+
+    model_config = {"json_schema_extra": {"example": {"paper": "https://arxiv.org/abs/2305.18290"}}}
+
+
+class PaperSummary(BaseModel):
+    id: str
+    featured: bool
+    arxiv: str | None = None
+    title: str
+    authors: str | None = None
+    year: int | None = None
+    citing_papers: int
+    quality: float | None = None
+    built_at: str | None = None
+
+
+class SearchResult(BaseModel):
+    arxiv: str
+    title: str
+    authors: str | None = None
+    year: int | None = None
+    citation_count: int = 0
+    paper_id: str | None = Field(None, description="Set when the paper is already served.")
