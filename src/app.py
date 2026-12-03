@@ -17,6 +17,7 @@ from src.catalog import Catalog, summary
 from src.config import load_config
 from src.live_judge import LiveJudge
 from src.paper_lookup import PaperNotFound, lookup_arxiv, parse_arxiv_id, resolve
+from src.quality import quality_report
 from src.rag import RagEngine
 from src.registry import Registry
 from src.runtime_build import BuildManager, BuildRefused, Pipeline
@@ -27,7 +28,10 @@ from src.schemas import (
     PredictResponse,
     QuestionRequest,
     SearchResult,
+    VerifyRequest,
+    VerifyResponse,
 )
+from src.verify import Verifier
 
 VERSION = "3.0.0"
 
@@ -73,6 +77,7 @@ def create_app(
     engine: RagEngine | None = None,
     live_judge: LiveJudge | None = None,
     builder: BuildManager | None = None,
+    verifier: Verifier | None = None,
 ) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -84,11 +89,17 @@ def create_app(
         app.state.engine = rag
         app.state.catalog = Catalog(rag.registry, featured=list(rag.indexes))
 
+        def check_quality(paper: dict) -> dict:
+            return quality_report(paper["id"], paper["title"], rag.config, rag.store)
+
         app.state.builder = builder or BuildManager(
-            Pipeline(rag.config, rag.store),
+            Pipeline(rag.config, rag.store, quality=check_quality),
             rag.registry,
             on_built=rag.forget,
             on_record=log_build,
+        )
+        app.state.verifier = verifier or Verifier(
+            max_per_hour=int(os.environ.get("VERIFY_MAX_PER_HOUR", "60"))
         )
         app.state.live_judge = live_judge or LiveJudge.from_env()
         app.state.started_at = time.time()
@@ -127,6 +138,12 @@ def create_app(
                     status_code=404,
                     detail=f"No paper {body.anchor_id}. See GET /papers, or build it.",
                 )
+            if method == "verify":
+                verifier = request.app.state.verifier
+                if not verifier.allow():
+                    raise HTTPException(status_code=429, detail="Too many checks this hour.")
+                passages = rag.passages(body.anchor_id, body.question)
+                return {"anchor_id": body.anchor_id} | verifier.check(body.answer, passages)
             return getattr(rag, method)(body.anchor_id, body.question)
         except (OpenAIError, PineconeException, RuntimeError, ValueError) as error:
             raise HTTPException(
@@ -147,6 +164,14 @@ def create_app(
     def explain(request: Request, body: QuestionRequest) -> dict:
         """Return the passages used for a question and the paper each came from."""
         return run(request, "explain", body)
+
+    @app.post("/verify", response_model=VerifyResponse)
+    def verify(request: Request, body: VerifyRequest) -> dict:
+        """Check an answer from /predict claim by claim against the passages it was written from.
+
+        Each claim is SUPPORTED, PARTIAL or NOT_SUPPORTED, with the passage that supports it.
+        """
+        return run(request, "verify", body)
 
     @app.get("/papers", response_model=list[PaperSummary])
     def papers(request: Request) -> list[dict]:
@@ -208,7 +233,7 @@ def create_app(
 
     @app.get("/papers/{paper_id}")
     def paper_detail(request: Request, paper_id: str) -> dict:
-        """One paper with its citing papers, their categories and scores."""
+        """One paper with its citing papers, their categories and scores, and its quality."""
         record = request.app.state.catalog.get(paper_id)
         if record is None:
             raise HTTPException(status_code=404, detail=f"No paper {paper_id}.")

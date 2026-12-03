@@ -1,0 +1,10 @@
+These numbered passages come from papers that cite "{title}".
+
+{passages}
+
+For each passage, write one question a researcher might ask about how later work builds on,
+uses or tests "{title}", that the passage answers. Each question must make sense on its own,
+without the passage, and must not mention passage numbers.
+
+Return ONLY a JSON list of questions, one per passage, with no other text:
+["How do later papers ...?"]

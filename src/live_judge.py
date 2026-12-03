@@ -18,6 +18,13 @@ from src.judge import Judge
 # The Stage 1 winner: the judge that best told real passages from unrelated ones.
 JUDGE_SETTINGS = {"provider": "openai", "model": "gpt-4o-mini", "prompt": "rubric"}
 HOUR_S = 3600
+# Faithfulness of the served setup on the held-back test questions (results/best_run.json,
+# D-hybrid-free-generator). Live answers well below it suggest the service has drifted, for
+# example after a model update or with questions unlike the test set.
+BASELINE_FAITHFULNESS = 0.978
+DRIFT_MARGIN = 0.10
+DRIFT_WINDOW = 20
+DRIFT_MIN_JUDGED = 8
 
 
 class LiveJudge:
@@ -87,12 +94,26 @@ class LiveJudge:
                 "relevancy": result.relevancy,
             }
 
+    def drift(self) -> dict:
+        """Compare the latest judged answers with the offline baseline. Call with the lock held."""
+        recent = self.faithfulness[-DRIFT_WINDOW:]
+        mean = round(sum(recent) / len(recent), 4) if recent else None
+        drifted = None
+        if len(recent) >= DRIFT_MIN_JUDGED:
+            drifted = mean < BASELINE_FAITHFULNESS - DRIFT_MARGIN
+        return {
+            "baseline_faithfulness": BASELINE_FAITHFULNESS,
+            "recent_faithfulness": mean,
+            "window": DRIFT_WINDOW,
+            "drift": drifted,
+        }
+
     def summary(self) -> dict:
         def average(values: list[float]) -> float | None:
             return round(sum(values) / len(values), 4) if values else None
 
         with self.lock:
-            return {
+            return self.drift() | {
                 "enabled": self.sample_rate > 0,
                 "judge": self.settings["model"],
                 "sample_rate": self.sample_rate,
