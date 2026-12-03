@@ -37,7 +37,7 @@ export default function App() {
     <>
       <nav className="topbar">
         <a className="wordmark" href="#/" onClick={() => go({ page: "home" })}>
-          <img src="/favicon.svg" width={22} height={22} alt="" /> Anchor
+          <img src="/anchor.png" height={46} alt="" /> Anchor
         </a>
         <div className="row">
           <button className="pill" onClick={() => setDrawer(true)}>

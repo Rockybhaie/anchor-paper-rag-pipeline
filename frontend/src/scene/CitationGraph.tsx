@@ -16,7 +16,9 @@ export type GraphNode = {
   state: "candidate" | "scored" | "weak" | "chosen";
 };
 
-type Props = { title: string; nodes: GraphNode[]; lit: Set<string>; building: boolean };
+/** The free screen space the graph must fit in, in pixels from each edge: below the title, left of the chat. */
+export type Area = { top: number; right: number; bottom: number; left: number };
+type Props = { title: string; nodes: GraphNode[]; lit: Set<string>; building: boolean; area: Area };
 type Hover = { node: GraphNode; x: number; y: number } | null;
 
 const OUTER = 4.3;
@@ -91,13 +93,19 @@ function Anchor({ building }: { building: boolean }) {
   );
 }
 
-function Graph({ nodes, lit, building, hover, onHover }: Omit<Props, "title"> & { hover: Hover; onHover: (h: Hover) => void }) {
+function Graph({ nodes, lit, building, hover, onHover, area }: Omit<Props, "title"> & { hover: Hover; onHover: (h: Hover) => void }) {
   const { size, viewport } = useThree();
-  // On wide screens the graph sits left of the chat panel and below the title.
-  const wide = size.width > 860;
-  const offset = wide ? -viewport.width * 0.17 : 0;
-  const lower = wide ? -viewport.height * 0.09 : -viewport.height * 0.12;
-  const scale = wide ? 0.95 : 0.75;
+  // Centre the graph in the free area and size it to fit, so it never runs under the title or the chat.
+  const unit = viewport.width / size.width;
+  const freeW = size.width - area.right - area.left;
+  const freeH = size.height - area.top - area.bottom;
+  const offset = (area.left + freeW / 2 - size.width / 2) * unit;
+  const lower = -((area.top + freeH / 2) - size.height / 2) * unit;
+  // How far the graph reaches from its centre, sideways and up/down (points are flattened vertically).
+  const reachX = building ? OUTER + 0.2 : 3.0;
+  const reachY = building ? OUTER * 0.8 + 0.2 : 2.4;
+  const fit = Math.min(freeW / 2 / reachX, freeH / 2 / reachY) * 0.95 * unit;
+  const scale = Math.max(0.35, Math.min(1.3, fit));
 
   const { homes, targets } = useMemo(() => {
     const outer = spherePoints(nodes.length, OUTER, 0.3);
@@ -119,12 +127,13 @@ function Graph({ nodes, lit, building, hover, onHover }: Omit<Props, "title"> & 
     const ease = Math.min(1, delta * 3);
     group.current.position.x += (offset - group.current.position.x) * ease;
     group.current.position.y += (lower - group.current.position.y) * ease;
+    group.current.scale.setScalar(group.current.scale.x + (scale - group.current.scale.x) * ease);
     // The graph turns about its own centre (the anchor), slowly, and holds still while a paper is hovered.
     if (!hover) spin.current.rotation.y += delta * (building ? 0.35 : 0.08);
   });
 
   return (
-    <group ref={group} scale={scale}>
+    <group ref={group} scale={0.6}>
       <PresentationControls global cursor={false} polar={[-0.5, 0.5]} azimuth={[-Infinity, Infinity]} speed={1.4}>
       <group ref={spin}>
       <Anchor building={building} />
@@ -186,7 +195,7 @@ export default function CitationGraph(props: Props) {
     <>
       <Canvas className="canvas" camera={{ position: [0, 0.9, 9.5], fov: 42 }} dpr={[1, 2]} onPointerMissed={() => setHover(null)}>
         <Stage />
-        <Graph nodes={props.nodes} lit={props.lit} building={props.building} hover={hover} onHover={setHover} />
+        <Graph nodes={props.nodes} lit={props.lit} building={props.building} area={props.area} hover={hover} onHover={setHover} />
       </Canvas>
       <Tooltip hover={hover} />
     </>
