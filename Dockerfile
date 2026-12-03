@@ -1,6 +1,6 @@
 # The Anchor Paper RAG API.
-# Build: docker build -t anchor-rag:v2.0 .
-# Run:   docker run --env-file .env -p 8000:8000 anchor-rag:v2.0
+# Build: docker build -t anchor-rag:v3.0 .
+# Run:   docker run --env-file .env -p 8000:8000 anchor-rag:v3.0
 FROM python:3.11-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -14,18 +14,22 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 WORKDIR /app
 
 # Installed before the code is copied, so a code change does not reinstall every package.
-# Only the packages the API needs are installed: evaluation and PDF tools stay out of the image.
+# Only the packages the API needs are installed; evaluation tools stay out of the image.
+# PyMuPDF reads the PDFs of papers built at runtime. Its optional layout add-ons would add about
+# 300 MB (onnxruntime and more) that plain text extraction never uses, so they are skipped.
 COPY requirements-serve.txt .
-RUN pip install -r requirements-serve.txt
+RUN pip install -r requirements-serve.txt && pip install --no-deps pymupdf==2.1
 
 COPY src/ src/
 COPY configs/ configs/
 COPY prompts/ prompts/
 COPY data/index_manifests/ data/index_manifests/
+COPY data/anchors/ data/anchors/
 
 # The passages are not in the image. On start, the API rebuilds them from Pinecone and checks them
-# against data/index_manifests, so it runs as a user that can write the artifacts folder.
-RUN useradd --create-home app && mkdir -p artifacts && chown -R app /app
+# against data/index_manifests. Runtime builds also write PDFs, text and indexes under data/, so
+# the app user owns both folders.
+RUN useradd --create-home app && mkdir -p artifacts data/raw data/processed && chown -R app /app
 USER app
 
 EXPOSE 8000

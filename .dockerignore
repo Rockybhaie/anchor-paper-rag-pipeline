@@ -19,3 +19,8 @@ results
 reports
 tools
 tests
+frontend
+mlflow-server
+mlflow_logins.txt
+data/anchors/arxiv-*
+data/index_manifests/arxiv-*
