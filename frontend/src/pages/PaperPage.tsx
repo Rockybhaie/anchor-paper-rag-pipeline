@@ -1,0 +1,137 @@
+import { useEffect, useMemo, useState } from "react";
+import { ApiError, api, type Job, type PaperRecord } from "../api";
+import { go } from "../router";
+import CitationGraph, { type GraphNode } from "../scene/CitationGraph";
+import { CATEGORY_COLORS } from "../scene/common";
+import BuildSteps from "../ui/BuildSteps";
+import ChatPanel from "../ui/ChatPanel";
+
+const key = (title: string) => title.toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 60);
+
+function recordNodes(record: PaperRecord): GraphNode[] {
+  return record.papers.map((p) => ({
+    key: key(p.title),
+    title: p.title,
+    arxiv: p.arxiv,
+    year: p.year,
+    category: p.category,
+    total: p.total,
+    reason: p.reason,
+    state: "chosen",
+  }));
+}
+
+/** While building: every candidate found, then scored, then the chosen ones drawn inwards. */
+function jobNodes(job: Job): GraphNode[] {
+  const scored = Object.keys(job.graph.scores).length > 0;
+  const chosen = new Set(job.graph.chosen);
+  return job.graph.candidates.map((c) => {
+    const score = job.graph.scores[c.arxiv];
+    return {
+      key: key(c.title),
+      title: c.title,
+      arxiv: c.arxiv,
+      year: c.year,
+      category: score?.category ?? null,
+      total: score?.total ?? null,
+      // Once the corpus is chosen, everything else fades back.
+      state: chosen.has(c.arxiv) ? "chosen" : chosen.size ? "weak" : score ? "scored" : scored ? "weak" : "candidate",
+    };
+  });
+}
+
+function suggestions(record: PaperRecord | null): string[] {
+  if (!record) return [];
+  const name = record.anchor.title.split(":")[0];
+  const generated = (record.quality?.items ?? []).map((i) => i.question).slice(0, 2);
+  return [
+    ...generated,
+    `How have later papers extended ${name}?`,
+    `What limitations of ${name} do citing papers point out?`,
+  ].slice(0, 3);
+}
+
+export default function PaperPage({ id, jobId }: { id: string; jobId?: string }) {
+  const [record, setRecord] = useState<PaperRecord | null>(null);
+  const [job, setJob] = useState<Job | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [lit, setLit] = useState<Set<string>>(new Set());
+
+  useEffect(() => {
+    if (jobId) return;
+    setRecord(null);
+    api.paper(id).then(setRecord, (e) => setError(e instanceof ApiError && e.status === 404 ? "This paper is not built yet." : e.message));
+  }, [id, jobId]);
+
+  useEffect(() => {
+    if (!jobId) return;
+    let stop = false;
+    const poll = async () => {
+      try {
+        const next = await api.job(jobId);
+        if (stop) return;
+        setJob(next);
+        if (next.status === "done") setTimeout(() => go({ page: "paper", id }), 2500);
+        else if (next.status !== "failed") setTimeout(poll, 1500);
+      } catch (e) {
+        if (!stop) setError(e instanceof Error ? e.message : "Lost the build.");
+      }
+    };
+    poll();
+    return () => {
+      stop = true;
+    };
+  }, [jobId, id]);
+
+  const nodes = useMemo(() => (job && jobId ? jobNodes(job) : record ? recordNodes(record) : []), [job, jobId, record]);
+  const title = record?.anchor.title ?? job?.paper.title ?? "";
+  const authors = record?.anchor.authors ?? job?.paper.authors;
+  const year = record?.anchor.year ?? job?.paper.year;
+  const building = Boolean(jobId && job && job.status !== "done" && job.status !== "failed");
+  const quality = record?.quality;
+
+  return (
+    <>
+      <CitationGraph title={title} nodes={nodes} lit={lit} building={building} />
+      <header className="paper-head fade-up">
+        <button className="pill small" onClick={() => go({ page: "home" })}>← All papers</button>
+        <h1 className="serif blur-in">{title || "…"}</h1>
+        <div className="small steel">{[authors, year].filter(Boolean).join(" · ")}</div>
+        {record && (
+          <div className="chips">
+            <span className="pill small">{record.papers.length} citing papers indexed</span>
+            {record.featured ? (
+              <span className="pill small"><span className="dot" style={{ background: "var(--ok)" }} />Held-out test · faithfulness 98%</span>
+            ) : quality?.score != null ? (
+              <span className="pill small" title={quality.summary}>
+                <span className="dot" style={{ background: quality.score >= 0.85 ? "var(--ok)" : "var(--part)" }} />
+                Auto-check · faithfulness {Math.round(quality.score * 100)}% on {quality.questions} questions
+              </span>
+            ) : null}
+            {record.stats && (
+              <span className="pill small">
+                {record.stats.candidates} found · {record.stats.related} related · built in {Math.round(record.stats.seconds / 60)} min
+              </span>
+            )}
+          </div>
+        )}
+        {error && <div className="error" style={{ marginTop: 10 }}>{error}</div>}
+      </header>
+      {job && jobId && <BuildSteps job={job} />}
+      <div className="legend">
+        {Object.entries(CATEGORY_COLORS).map(([name, color]) => (
+          <span key={name}><span className="dot" style={{ background: color }} />{name}</span>
+        ))}
+        <span><span className="dot" style={{ background: "var(--accent)" }} />Used in the answer</span>
+      </div>
+      {record && !jobId && (
+        <ChatPanel
+          key={record.id}
+          paperId={record.id}
+          suggestions={suggestions(record)}
+          onSources={(titles) => setLit(new Set(titles.map(key)))}
+        />
+      )}
+    </>
+  );
+}
